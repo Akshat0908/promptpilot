@@ -1,0 +1,1 @@
+{"name":"promptpilot","version":"1.0.0","private":true,"type":"module","description":"An accessible prompt engineering workbench with transparent analysis and optional Gemini refinement.","scripts":{"start":"node server.mjs","test":"node --test","build":"node scripts/build.mjs"},"engines":{"node":">=20"}}
