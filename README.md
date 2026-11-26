@@ -1,5 +1,7 @@
 # PromptPilot
 
+[Open the public demo](https://promptpilot-vibeathon-akshat.agarwalkanu06.chatgpt.site) · [Public source repository](https://github.com/Akshat0908/promptpilot)
+
 **Make every prompt count.** A local-first prompt engineering workbench for the PromptWars AI Prompt Challenge.
 
 ## Problem and solution
