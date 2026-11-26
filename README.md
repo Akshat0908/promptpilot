@@ -1,40 +1,47 @@
 # PromptPilot
 
-[Open the public demo](https://promptpilot-vibeathon-akshat.agarwalkanu06.chatgpt.site) · [Public source repository](https://github.com/Akshat0908/promptpilot)
-
 **Make every prompt count.** A local-first prompt engineering workbench for the PromptWars AI Prompt Challenge.
 
-## Problem and solution
+[Open the public demo](https://promptpilot-vibeathon-akshat.agarwalkanu06.chatgpt.site) · [Public source](https://github.com/Akshat0908/promptpilot) · [Validation](docs/VALIDATION.md)
 
-Vague requests often omit the audience, output structure, or constraints. PromptPilot helps users turn those requests into explicit, testable prompts. It pairs a structured editor with transparent feedback rather than an unexplained “AI quality” score.
+## What it does
 
-## Features
+PromptPilot turns a rough request into an explicit, reusable prompt. Users define an objective, audience, format, tone, and constraints, then review six transparent structure checks and five evaluation scenarios.
 
-- Objective, audience, format, tone, and constraints editor.
-- Eight-section prompt builder using deterministic rules; no key required.
-- Six transparent structure checks with actionable suggestions.
-- Five generated evaluation cases: happy path, missing context, conflicting requirements, untrusted source, and uncertainty.
-- Three editable sample briefs, copy, JSON export, and up to 20 browser-local history entries.
-- Optional server-side Gemini refinement with explicit confirmation before sending form fields.
-- Responsive layout, keyboard focus indicators, labeled inputs, accessible dialogs, keyboard tab navigation, and live status messages.
+Version 1.2 adds practical workbench features:
 
-## Run
+- Draft autosave and recovery after refresh.
+- Editable prompt revisions with evaluation observations reset when the prompt changes.
+- JSON export and validated import, including manually recorded evaluation notes.
+- An outdated-result warning that prevents copying or exporting an earlier result after the draft changes.
+- Up to 20 validated local history entries, deduplicated by prompt.
+- A memory fallback when browser storage is unavailable, with a visible status message.
+- Keyboard-accessible tabs and dialogs, responsive layouts, reduced-motion and forced-colors support.
+- Optional, cancellable server-side Gemini refinement with confirmation before sending form fields.
 
-Requires Node.js 20+; Node.js 22 is recommended. No runtime dependency installation is necessary. For the formatting check and contributor tooling, run `npm ci --ignore-scripts` first.
+The structure score measures the original brief, including after manually editing a prompt. It is not a prediction of answer accuracy. Evaluation pass/fail entries are **recorded by the user**, not executed or graded by the app. Importing a report recalculates its checks and scenarios instead of trusting imported scores or executable content.
+
+## Run locally
+
+Node.js 22 is used by the supplied container; CI checks Node.js 22 and 24. The application has no third-party runtime dependencies.
 
 ```sh
 npm start
 ```
 
-Open http://localhost:8080. Optional configuration:
+Open http://localhost:8080. For optional Gemini configuration:
 
 ```sh
 cp .env.example .env
-# Edit .env locally; never commit the real key.
+# Edit .env on your own device; never commit a real key.
 node --env-file=.env server.mjs
 ```
 
-The environment file is not loaded by `npm start`; use the explicit command above or platform environment variables.
+`npm start` does not automatically load `.env`. The static demo does not need a key and does not make AI requests.
+
+## Development checks
+
+The pinned formatter is development-only. Install its locked version and run:
 
 ```sh
 npm ci --ignore-scripts
@@ -44,34 +51,48 @@ npm run test:coverage
 npm run build
 ```
 
-The static build in `dist/` supports every local feature. Gemini refinement requires `server.mjs` and a server-side `GEMINI_API_KEY`. No browser key field is provided.
+`npm run format` formats source. `npm run check` checks formatting, syntax of every JavaScript module, duplicate HTML IDs, and self-contained script assets. The read-only CI workflow repeats checks, tests, and build on supported Node versions.
 
 ## Architecture
 
-Browser → pure `public/engine.js` analyzer → rendered prompt, checks and test specifications. History is stored in localStorage on the current device. Only the optional `/api/refine` call sends current form fields to the Node server and then Google Gemini. The server uses built-in Node HTTP and fetch; there are no third-party runtime dependencies. HTTP validation lives in `lib/http.mjs`, provider handling in `lib/gemini.mjs`, and validated browser persistence in `public/history.js`.
+| Module              | Responsibility                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `public/engine.js`  | Pure input validation, structured prompt construction, explainable checks and test specifications |
+| `public/reports.js` | Report validation, import, prompt revisions and manual evaluation records                         |
+| `public/history.js` | Bounded, validated history and deduplication                                                      |
+| `public/storage.js` | Draft/history persistence, cross-tab reads and memory fallback                                    |
+| `public/api.js`     | Browser transport, cancellation and safe response handling                                        |
+| `public/views.js`   | Text-only DOM rendering and report download                                                       |
+| `public/app.js`     | User events and workbench state                                                                   |
+| `lib/http.mjs`      | HTTP policy, body validation, rate limits and concurrency limits                                  |
+| `lib/static.mjs`    | Explicit static route allowlist, in-memory release cache and ETag revalidation                    |
+| `lib/gemini.mjs`    | Bounded provider response parsing and provider failure handling                                   |
+| `server.mjs`        | Routing, request IDs, disconnect cancellation and graceful shutdown                               |
 
-## API
+Browser storage stays on the current browser profile. Only an explicitly confirmed AI refinement sends the current form fields to the Node server and Google Gemini. History and evaluation notes are not sent. No user prompts, credentials, provider error bodies or URL query strings are logged by application code.
+
+## API and operational behavior
 
 - `GET /healthz`: readiness.
 - `GET /api/config`: AI availability and model name, never credentials.
-- `POST /api/refine`: validated JSON `{brief,audience,format,tone,constraints}`. Requires configuration. Returns the local report with a Gemini-authored prompt.
+- `POST /api/refine`: JSON `{brief,audience,format,tone,constraints}`. Requires a configured server-side key.
+- Request bodies are capped at 20 KB; provider response bodies at 256 KB; usable prompts at 30,000 characters.
+- AI requests have per-server limits of eight requests per address per minute, 30 total per minute, and two concurrent provider requests. Rejected rate-limit requests include `Retry-After`.
+- Header/request/provider timeouts bound work. Disconnecting the browser aborts provider work. SIGTERM/SIGINT trigger shutdown with a 10-second deadline.
+- Static responses use an allowlist, content types, ETags, CSP and other security headers on the Node server. The hosted static demo uses the hosting platform's HTTP policy; server header guarantees do not automatically apply to other static hosts.
 
-## Security and privacy
+These limits are per process, not a distributed quota or spending cap. Proxy clients may share an address. Before enabling a paid public AI endpoint, use provider-enforced quotas and an authenticated gateway appropriate to the deployment. A provider key, multi-user identity and paid AI operation are not configured by this repository.
 
-User text renders through `textContent`; it is never inserted as HTML. Server routes use a static allowlist. Responses include CSP, frame restrictions and content-type protection. AI requests have body limits, field validation, a timeout, same-origin checking, and an in-memory eight-request-per-minute per-address limiter. Proxy deployments may share an address; this is a prototype limiter, not distributed abuse protection. Public AI usage should use a restricted provider key, quotas, and authenticated access before enabling paid capacity. The code does not log prompts or credentials. System fonts work offline and avoid third-party font requests.
+## Deployment
 
-## Honest limitations
+`npm run build` produces `dist/` with an explicit static-mode declaration. All local workbench features work on static hosting; the browser does not probe a nonexistent API. `server.mjs` and the checked-in non-root Dockerfile support the optional server deployment.
 
-Structure scores are rule-based signals, not measures of model accuracy. Evaluation cases are specifications; the app does not execute or grade model responses. Sensitive-data and instruction-override warnings are heuristic and cannot guarantee detection. Gemini availability depends on provider access, model lifecycle, quotas, and configuration. The Gemini live path has not been verified with a real provider key; success and failure paths are tested with an injected mock provider. There is no account system or shared cloud history.
+See [deployment and operations](docs/DEPLOYMENT.md), [security model](SECURITY.md), [validation evidence](docs/VALIDATION.md), and [submission kit](docs/SUBMISSION.md).
 
-## Submission
+## Limits
 
-See [docs/SUBMISSION.md](docs/SUBMISSION.md) for a description, demo script, LinkedIn draft, GitHub steps, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Cloud Run deployment. Challenge category provided by the participant: “Promptars - AI PROMPT CHALLENGE”. The detailed challenge statement was not supplied, so exact problem-statement alignment must still be checked.
+No real Gemini response, load target, security certification, uptime SLA, or future judging score is claimed. Provider success and failure paths are tested using injected mocks. Browser recovery, editing, stale-result protection, evaluation notes and JSON round-trip are manually verified. The source has no multi-user database or authentication system. Browser storage is not encrypted; avoid sensitive data and export important work.
 
 ## License
 
-MIT. See LICENSE.
-
-## Contributing and validation
-
-Run `npm run check`, `npm test`, and `npm run build` before publishing. Use `npm run format` for consistent formatting. The pinned formatter is a development-only dependency. The CI workflow uses read-only repository permissions. See [validation evidence](docs/VALIDATION.md) for measured coverage and limits.
+MIT; see LICENSE.

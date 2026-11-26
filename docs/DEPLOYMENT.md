@@ -28,3 +28,15 @@ docker run --rm -p 8080:8080 promptpilot
 
 - [Google Cloud Run Node quickstart](https://docs.cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-nodejs-service)
 - [Gemini generateContent API](https://aistudio.google.com/api-reference/generate-content)
+
+## Operations and rollback
+
+Deploy a tested source commit. The server listens on the platform `PORT`, serves `/healthz`, runs without root in the container, and drains connections on SIGTERM with a 10-second deadline. Minimum instances may remain zero; maximum instances should remain one for this small demo. Neither setting is a provider spending cap. Monitor hosting and provider quotas separately.
+
+The Node server keeps a release-local static asset cache with ETag revalidation. Restart it after changing deployed assets; development edits do not invalidate that in-process cache. Static `dist/` hosting does not run the server or apply its response headers.
+
+The server logs only sanitized unexpected-error events with a request ID. Users can give you the request ID from an API error without sending their prompt or secret. Do not turn on full request-body logging. Validate public access, a sample prompt, JSON export/import and optional AI availability after each deployment.
+
+For rollback, select the previously verified deployment version in your host and restore its matching source commit. The GitHub repository should retain one branch (`main`) for the supplied submission rule; use commit history rather than an extra release branch. Report schema version 1 remains backward-compatible with existing exported prompts and history. An edited prompt clears its old manual evaluation observations so they are not incorrectly reused.
+
+The Cloud Run project created during this task is named PromptPilot, ID `luminous-smithy-515914-s7`; it had no linked billing account when checked. No Cloud Run service URL or billing activation has been completed. The existing public demo remains on ChatGPT Sites.

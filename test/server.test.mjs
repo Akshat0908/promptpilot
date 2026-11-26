@@ -110,3 +110,129 @@ test('injected provider completes the complete refinement HTTP path', async () =
     await new Promise((resolve) => isolated.close(resolve));
   }
 });
+
+test('all frontend modules are served with same-origin protection', async () => {
+  for (const path of ['/reports.js', '/storage.js', '/views.js', '/api.js']) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.ok(response.headers.get('permissions-policy'));
+  }
+});
+test('conditional static requests avoid resending unchanged content', async () => {
+  const first = await fetch(base + '/engine.js');
+  const etag = first.headers.get('etag');
+  assert.ok(etag);
+  const second = await fetch(base + '/engine.js', { headers: { 'If-None-Match': etag } });
+  assert.equal(second.status, 304);
+  assert.equal(await second.text(), '');
+});
+test('error responses include a non-sensitive request identifier', async () => {
+  const response = await fetch(base + '/not-found?secret=do-not-echo');
+  const body = await response.json();
+  assert.equal(response.status, 404);
+  assert.equal(body.requestId, response.headers.get('x-request-id'));
+  assert.equal(JSON.stringify(body).includes('do-not-echo'), false);
+});
+test('rate-limited clients get a Retry-After header without reaching the provider', async () => {
+  const isolated = createServer({ rateLimiter: () => false });
+  await new Promise((resolve, reject) => {
+    isolated.once('error', reject);
+    isolated.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${isolated.address().port}/api/refine`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get('retry-after'), '60');
+  } finally {
+    await new Promise((resolve) => isolated.close(resolve));
+  }
+});
+
+test('provider failures release the concurrency slot for the next request', async () => {
+  const { createConcurrencyGate } = await import('../lib/http.mjs');
+  let attempts = 0;
+  const isolated = createServer({
+    apiKey: 'test-only',
+    acquireSlot: createConcurrencyGate(1),
+    fetchImpl: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('Temporary failure');
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Recovered prompt' }] } }] }),
+      );
+    },
+  });
+  await new Promise((resolve, reject) => {
+    isolated.once('error', reject);
+    isolated.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const call = () =>
+      fetch(`http://127.0.0.1:${isolated.address().port}/api/refine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief: 'Explain rainwater harvesting to students.' }),
+      });
+    assert.equal((await call()).status, 504);
+    assert.equal((await call()).status, 200);
+  } finally {
+    await new Promise((resolve) => isolated.close(resolve));
+  }
+});
+test('disconnecting a client aborts its upstream provider work', async () => {
+  let started, sawAbort;
+  const providerStarted = new Promise((resolve) => {
+    started = resolve;
+  });
+  const providerAborted = new Promise((resolve) => {
+    sawAbort = resolve;
+  });
+  const isolated = createServer({
+    apiKey: 'test-only',
+    fetchImpl: async (_url, init) => {
+      started();
+      await new Promise((_resolve, reject) => {
+        init.signal.addEventListener(
+          'abort',
+          () => {
+            sawAbort();
+            reject(new Error('Aborted'));
+          },
+          { once: true },
+        );
+      });
+    },
+  });
+  await new Promise((resolve, reject) => {
+    isolated.once('error', reject);
+    isolated.listen(0, '127.0.0.1', resolve);
+  });
+  const controller = new AbortController();
+  try {
+    const response = fetch(`http://127.0.0.1:${isolated.address().port}/api/refine`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ brief: 'Explain rainwater harvesting to students.' }),
+      signal: controller.signal,
+    }).catch(() => {});
+    await providerStarted;
+    controller.abort();
+    await Promise.race([
+      providerAborted,
+      new Promise((_resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Provider was not cancelled')), 2000);
+        timer.unref();
+      }),
+    ]);
+    await response;
+  } finally {
+    controller.abort();
+    isolated.closeAllConnections();
+    await new Promise((resolve) => isolated.close(resolve));
+  }
+});

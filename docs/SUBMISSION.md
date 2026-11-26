@@ -6,7 +6,7 @@ PromptPilot — Make every prompt count
 
 ## Short description
 
-PromptPilot is a prompt engineering workbench that turns rough requests into structured, testable AI prompts. Users define an objective, audience, output format, tone, and constraints; the app builds a prompt, exposes six transparent structure checks, and produces evaluation cases for missing inputs, conflicting instructions, and untrusted source content. Local prompt building needs no API key. Optional server-side Gemini refinement supports users who configure a provider key.
+PromptPilot is a prompt engineering workbench that turns rough requests into structured, testable AI prompts. Users define an objective, audience, output format, tone, and constraints; the app builds a prompt, exposes six transparent structure checks, and produces evaluation cases for missing inputs, conflicting instructions, and untrusted source content. Local prompt building needs no API key. Draft recovery, editable revisions, validated JSON import/export, and manual evaluation observations make the result reusable. Optional server-side Gemini refinement supports users who configure a provider key.
 
 ## Problem statement
 
@@ -27,8 +27,9 @@ HTML, CSS, JavaScript ES modules, Node.js built-in HTTP/fetch, optional Gemini A
 3. Open Quality checks and explain the six rules. The score measures structure, not response quality.
 4. Remove the audience and constraints and rebuild; show the lower score and suggestions.
 5. Restore the sample; open Test cases to show the adversarial and missing-context scenarios.
-6. Copy the prompt, export JSON, and restore an entry from Prompt history.
-7. Explain that optional Gemini refinement requires a server-side key and asks before transmitting the form. Do not claim a live AI demo unless configured and tested.
+6. Edit a prompt, record an observation as “Not run”, export JSON, reopen it, and show the preserved notes.
+7. Change the audience to show stale-result protection, then rebuild. Refresh to demonstrate draft recovery.
+8. Explain that optional Gemini refinement requires a server-side key and asks before transmitting the form. Do not claim a live AI demo unless configured and tested.
 
 ## GitHub upload
 

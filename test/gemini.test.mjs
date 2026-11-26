@@ -79,3 +79,35 @@ for (const [name, candidate] of Object.entries({
     );
   });
 }
+
+test('null provider parts are ignored without an internal error', async () => {
+  const prompt = await refineWithGemini(samples.business, {
+    ...options,
+    fetchImpl: provider({ candidates: [{ content: { parts: [null, { text: 'Good prompt' }] } }] }),
+  });
+  assert.equal(prompt, 'Good prompt');
+});
+test('upstream response size is bounded before JSON is parsed', async () => {
+  await assert.rejects(
+    refineWithGemini(samples.business, {
+      ...options,
+      fetchImpl: async () => new Response('x'.repeat(256001)),
+    }),
+    { status: 502 },
+  );
+});
+test('client cancellation is forwarded to the provider transport', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    refineWithGemini(samples.business, {
+      ...options,
+      signal: controller.signal,
+      fetchImpl: async (_url, init) => {
+        assert.equal(init.signal.aborted, true);
+        throw new Error('Aborted');
+      },
+    }),
+    { status: 504 },
+  );
+});

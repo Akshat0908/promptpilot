@@ -8,6 +8,8 @@
       name="description"
       content="Turn a rough idea into a clear, testable AI prompt. A private-by-default prompt engineering workbench."
     />
+    <meta name="application-version" content="1.2.0" />
+    <meta name="promptpilot-mode" content="server" />
     <title>PromptPilot — Make every prompt count</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
@@ -32,7 +34,7 @@
       </div>
       <div class="side-bottom">
         <span class="avatar">P</span>
-        <div>Personal workspace<small>Stored on this device</small></div>
+        <div>Personal workspace<small>Stored on this device · v1.2</small></div>
       </div>
     </aside>
     <div class="page">
@@ -47,9 +49,13 @@
             <h1>Make every prompt count<span>.</span></h1>
             <p>Shape your idea. Add clarity. Give AI a better starting point.</p>
           </div>
-          <button id="reset" class="button ghost">
-            New prompt <span aria-hidden="true">＋</span>
-          </button>
+          <div class="heading-actions">
+            <button id="import-trigger" class="button ghost">Open JSON</button>
+            <input id="import-file" type="file" accept=".json,application/json" hidden />
+            <button id="reset" class="button ghost">
+              New prompt <span aria-hidden="true">＋</span>
+            </button>
+          </div>
         </div>
         <section class="intro" aria-label="How it works">
           <div class="intro-icon">✳</div>
@@ -59,6 +65,13 @@
           </div>
           <span class="intro-tag">No API key needed</span>
         </section>
+        <p id="draft-status" class="draft-status" role="status">New draft · stays on this device</p>
+        <noscript
+          ><p class="warning">
+            JavaScript is required for this prompt workbench. Enable it to build, import, or export
+            prompts.
+          </p></noscript
+        >
         <div class="work-grid">
           <section class="panel editor">
             <div class="panel-heading">
@@ -74,6 +87,7 @@
               ><textarea
                 id="brief"
                 name="brief"
+                spellcheck="true"
                 aria-describedby="brief-help form-error"
                 required
                 minlength="12"
@@ -162,6 +176,9 @@
               </div>
             </div>
             <div id="result" aria-busy="false" hidden>
+              <p id="stale-notice" class="warning" role="status" hidden>
+                Your draft changed. Build it again to update this result and enable copy or export.
+              </p>
               <div class="score-box">
                 <div class="score-ring"><strong id="score">0</strong><span>/ 100</span></div>
                 <div>
@@ -209,22 +226,23 @@
               <div id="tests-view" role="tabpanel" aria-labelledby="tab-tests" hidden>
                 <p class="method-note">
                   Run these inputs in your chosen model and compare the output against the expected
-                  behavior. These tests have not been executed against a model.
+                  behavior. Record your observations below; the app does not execute or
+                  automatically grade model responses.
                 </p>
+                <p id="evaluation-summary" class="evaluation-summary" aria-live="polite"></p>
                 <div id="tests"></div>
               </div>
               <div id="warnings"></div>
               <div class="output-actions">
-                <button class="button dark" id="copy">Copy prompt</button
-                ><button class="button ghost" id="export">Export JSON</button
-                ><button
-                  class="button ghost"
-                  id="ai"
-                  disabled
-                  title="Checking server configuration"
-                >
+                <button class="button dark" id="copy" data-requires-current>Copy prompt</button
+                ><button class="button ghost" id="export" data-requires-current>Export JSON</button
+                ><button id="edit-prompt" class="button ghost" data-requires-current>
+                  Edit prompt
+                </button>
+                <button class="button ghost" id="ai" disabled title="Checking server configuration">
                   Refine with AI
                 </button>
+                <button id="cancel-ai" class="button ghost" hidden>Cancel refinement</button>
               </div>
               <p class="method-note" id="ai-note">Checking optional AI connection…</p>
             </div>
@@ -266,18 +284,18 @@
         </footer>
       </main>
     </div>
-    <dialog id="history-dialog">
+    <dialog id="history-dialog" aria-labelledby="history-title">
       <div class="dialog-head">
-        <h2>Prompt history</h2>
+        <h2 id="history-title">Prompt history</h2>
         <button class="close" aria-label="Close history">×</button>
       </div>
       <p>Up to 20 prompts saved on this device. Select one to restore it.</p>
       <div id="history-list"></div>
       <button id="clear-history" class="button ghost">Clear saved history</button>
     </dialog>
-    <dialog id="guide-dialog">
+    <dialog id="guide-dialog" aria-labelledby="guide-title">
       <div class="dialog-head">
-        <h2>A better prompt in three steps</h2>
+        <h2 id="guide-title">A better prompt in three steps</h2>
         <button class="close" aria-label="Close guide">×</button>
       </div>
       <ol>
@@ -298,6 +316,36 @@
         or personal information.
       </p>
     </dialog>
-    <div id="toast" role="status" aria-live="polite"></div>
+    <dialog
+      id="decision-dialog"
+      aria-labelledby="decision-title"
+      aria-describedby="decision-message"
+    >
+      <form method="dialog">
+        <h2 id="decision-title"></h2>
+        <p id="decision-message"></p>
+        <div class="dialog-actions">
+          <button class="button ghost" value="cancel">Cancel</button
+          ><button class="button primary" id="decision-accept" value="confirm">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="edit-dialog" aria-labelledby="edit-title">
+      <div class="dialog-head">
+        <h2 id="edit-title">Edit your prompt</h2>
+        <button class="close" aria-label="Close prompt editor">×</button>
+      </div>
+      <p>
+        Changes create a new revision and clear its evaluation observations. The structure score
+        continues to describe your original brief.
+      </p>
+      <form id="edit-form">
+        <label for="edited-prompt">Prompt text</label
+        ><textarea id="edited-prompt" maxlength="30000" required></textarea>
+        <p class="error" id="edit-error" role="alert" tabindex="-1"></p>
+        <button class="button primary" type="submit">Save revision</button>
+      </form>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
   </body>
 </html>

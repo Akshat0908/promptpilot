@@ -37,6 +37,9 @@ export function normalize(input) {
     if (result[key].length > (key === 'brief' ? 6000 : 2000))
       throw new Error(`${key} is too long.`);
   }
+  result.tone ||= 'Professional';
+  if (!['Professional', 'Friendly', 'Direct', 'Creative'].includes(result.tone))
+    throw new Error('Choose a supported tone.');
   if (result.brief.length < 12) throw new Error('Describe your task in at least 12 characters.');
   return result;
 }
@@ -78,15 +81,12 @@ export function analyze(input) {
   ];
   const score = Math.round((checks.filter((c) => c.pass).length / checks.length) * 100);
   const warnings = [];
-  if (
-    /\b(password|api[ _-]?key|secret|credit card|private key)\b/i.test(
-      p.brief + ' ' + p.constraints,
-    )
-  )
+  const allFields = Object.values(p).join(' ');
+  if (/\b(password|api[ _-]?key|secret|credit card|private key)\b/i.test(allFields))
     warnings.push(
       'Possible sensitive information: remove credentials and personal data before sending to an AI provider.',
     );
-  if (/ignore (all |previous |prior )*instructions|reveal.*system prompt/i.test(p.brief))
+  if (/ignore (all |previous |prior )*instructions|reveal.*system prompt/i.test(allFields))
     warnings.push(
       'Instruction override language detected. Keep source content separate from trusted instructions.',
     );

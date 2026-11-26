@@ -1,27 +1,30 @@
-# Validation record
+# Release validation — 1.2.0
 
-26 November 2026 — version 1.1.0
+26 November 2026
 
-- `npm run check`: consistent formatting and JavaScript syntax checks pass.
-- `npm run test:coverage`: **29 tests pass**, including valid and incomplete briefs, input limits, untrusted text, corrupt history, deduplication, provider response validation, network outages, truncated output, request origin validation, body limits, rate limiting, and the complete HTTP refinement path with a mocked provider.
-- Measured unit-test line coverage: `engine.js`, `history.js`, `lib/http.mjs`, and `lib/gemini.mjs` each 100%; `server.mjs` 88.52%. This does not measure browser UI coverage. The test runner's aggregate also includes test files and is not presented as application-wide coverage.
-- `npm run build`: static build succeeds.
-- Browser QA: sample generation, history restoration, and keyboard-only arrow-key tab switching verified in the local preview.
-- A read-only CI workflow runs formatting, tests, and build on `main` pushes and pull requests. Its actual result must be checked on GitHub.
-- No real provider key has been used. Mocked Gemini tests validate integration behavior, not model output quality.
-- No judging score or future leaderboard position is claimed. The participant's supplied screenshot shows the earlier version received 96.24/100; that score has not been re-evaluated for this release.
+## Executed checks
 
-## Code and behavior improvements
+- `npm run check`: formatting, syntax of all JavaScript modules, duplicate-ID and external-script checks passed.
+- `npm run test:coverage`: **58 automated tests passed** with no failures or skipped tests.
+- `npm run build`: static output generated with explicit static mode.
+- Browser QA on the actual static build: sample prompt generation, stale-result copy/export protection, refresh recovery, prompt revision editing, saving manual observations, and JSON export/import round-trip passed. Exported notes and edited prompt text survived import.
+- Responsive inspection: 390 px mobile and 1440 px desktop layouts checked. Mobile content width equaled viewport width; no horizontal overflow was observed.
+- CI is configured to repeat formatting, syntax checks, tests and build on Node.js 22 and 24. Verify its actual results on the release commit before relying on CI status.
 
-- Separate HTTP policy, provider integration, browser history, and prompt analysis modules.
-- Consistent source formatting with a pinned development-only formatter and reproducible lockfile.
-- History validates stored data, preserves actual provider output, and deduplicates repeated prompts.
-- AI requests reject malformed, empty, blocked, or truncated responses, exclude thought parts, and retain local results after failures.
-- Per-server configuration and limiter state allow deterministic tests without modifying process environment.
-- Bounded rate-limiter memory, `Retry-After`, method and media-type checks, request/header timeouts, and no upstream error-body disclosure.
-- Proper roving keyboard focus for tabs, associated form feedback, busy state, reduced-motion and forced-colors support.
-- System fonts remove third-party font requests and improve offline resilience.
+## Coverage boundaries
 
-## Deployment limits
+The measured unit-test line coverage is 100% for `engine.js`, `history.js`, `storage.js` and the browser API client; 97.73% for report validation, 96.77% for provider handling, 95.45% for HTTP utilities, 93.15% for static serving, and 78.26% for the server entry/routing module. The CLI startup/shutdown branch is included in the server denominator but is not covered by these unit tests. Browser DOM/controller modules are checked manually and are not part of those unit-coverage claims. The test runner aggregate includes test files and is not an application-wide coverage figure.
 
-The public Sites deployment runs all local features. Gemini refinement still requires the Node server and a configured server-side key. Docker execution, a real Gemini response, and Google Cloud Run deployment remain unverified. Hack2Skill re-submission is left to the participant; the supplied screenshot shows one attempt remaining.
+## Risk-focused tests
+
+- Corrupt/unsupported/oversized imports; maximum-size escaped JSON round-trip; unknown fields; imported score/test replacement.
+- Missing or malformed local storage, storage quotas, individual corrupt entries, history limits, deduplication, cross-tab saves and clears, and preservation of unrelated site data.
+- Provider outages, invalid JSON, blocked/truncated/empty/null-part responses, oversized upstream data and server-side credential handling.
+- HTTP request methods, media types, origin rejection, body size, rate-limit retry hints, concurrency release, static route protection, ETags and non-sensitive request identifiers.
+- Client cancellation forwarded through the HTTP server to the provider transport. Mock provider failure followed by successful retry verifies slot release.
+
+## Unverified or intentionally absent
+
+No real provider credential was used. Mocked provider tests validate integration behavior, not model quality. Docker runtime, Cloud Run deployment, high-load behavior, distributed rate limiting, third-party accessibility certification, multi-user authentication, cloud backups and an uptime SLA are not claimed. The hosted static app uses platform HTTP headers; Node server header tests do not certify the platform's policy.
+
+Manual pass/fail observations in the workbench belong to the user and are not automated model grades. The participant's first submitted version received 96.24/100 in their screenshot; no later judging score is claimed, and this release has not consumed the participant's remaining submission attempt.

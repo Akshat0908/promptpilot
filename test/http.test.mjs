@@ -20,3 +20,15 @@ test('rate limiter bounds memory without evicting active limits', () => {
   time = 5;
   assert.equal(consume('two'), true);
 });
+
+test('concurrency slots are bounded and release is idempotent', async () => {
+  const { createConcurrencyGate } = await import('../lib/http.mjs');
+  const acquire = createConcurrencyGate(1);
+  const release = acquire();
+  assert.throws(acquire, { status: 503 });
+  release();
+  release();
+  const releaseAgain = acquire();
+  assert.throws(acquire, { status: 503 });
+  releaseAgain();
+});
